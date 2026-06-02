@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo de Nivel de Combustible</title>
+
+```
+<script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+
+<style>
+
+    *{
+        margin:0;
+        padding:0;
+        box-sizing:border-box;
+    }
+
+    body{
+        font-family: Arial, Helvetica, sans-serif;
+        background:#f4f6f9;
+        color:#333;
+        padding:30px;
+    }
+
+    .container{
+        max-width:600px;
+        margin:auto;
+        background:white;
+        padding:30px;
+        border-radius:20px;
+        box-shadow:0 5px 20px rgba(0,0,0,0.15);
+        text-align:center;
+    }
+
+    h2{
+        color:#1565c0;
+        margin-bottom:10px;
+    }
+
+    .subtitulo{
+        color:#666;
+        margin-bottom:25px;
+    }
+
+    .control-panel{
+        margin-bottom:30px;
+    }
+
+    .btn{
+        padding:14px 25px;
+        border:none;
+        border-radius:30px;
+        cursor:pointer;
+        font-size:16px;
+        font-weight:bold;
+        margin:10px;
+        transition:0.3s;
+    }
+
+    .btn:hover{
+        transform:translateY(-3px);
+    }
+
+    .btn-on{
+        background:#1976d2;
+        color:white;
+    }
+
+    .btn-off{
+        background:#ff7043;
+        color:white;
+    }
+
+    .sensor-section{
+        margin-top:20px;
+    }
+
+    .tanque{
+        width:120px;
+        height:250px;
+        border:4px solid #555;
+        border-radius:15px;
+        margin:20px auto;
+        overflow:hidden;
+        position:relative;
+        background:#eceff1;
+    }
+
+    .combustible{
+        position:absolute;
+        bottom:0;
+        width:100%;
+        height:0%;
+        background:linear-gradient(
+            to top,
+            #ff5722,
+            #ffc107,
+            #4caf50
+        );
+        transition:0.5s ease;
+    }
+
+    #valor-sensor{
+        font-size:42px;
+        font-weight:bold;
+        color:#1565c0;
+        margin-top:15px;
+    }
+
+    #nivelTexto{
+        margin-top:10px;
+        font-size:18px;
+        font-weight:bold;
+    }
+
+    #status{
+        margin-top:25px;
+        font-size:14px;
+        font-weight:bold;
+    }
+
+    .footer{
+        margin-top:20px;
+        color:#777;
+        font-size:12px;
+    }
+
+</style>
+```
+
+</head>
+
+<body>
+
+```
+<div class="container">
+
+    <h2>Monitoreo de Combustible IoT</h2>
+
+    <p class="subtitulo">
+        Sistema de Supervisión y Control Remoto
+    </p>
+
+    <div class="control-panel">
+
+        <h3>Ventilador de Enfriamiento</h3>
+
+        <button class="btn btn-on"
+            onclick="publicar('ON')">
+            ENCENDER
+        </button>
+
+        <button class="btn btn-off"
+            onclick="publicar('OFF')">
+            APAGAR
+        </button>
+
+    </div>
+
+    <div class="sensor-section">
+
+        <h3>Sensor de Nivel de Combustible</h3>
+
+        <div class="tanque">
+            <div id="barra" class="combustible"></div>
+        </div>
+
+        <div id="valor-sensor">0%</div>
+
+        <div id="nivelTexto">
+            Tanque Vacío
+        </div>
+
+    </div>
+
+    <div id="status">
+        Conectando al servidor...
+    </div>
+
+    <div class="footer">
+        ESP32 + MQTT + HiveMQ
+    </div>
+
+</div>
+```
+
+<script>
+
+    // Configuración MQTT
+    const broker = "broker.hivemq.com";
+    const puerto = 8884;
+
+    const topic_led = "ventilador_AC";
+    const topic_pot = "sensor_posicion";
+
+    const clientId =
+        "ClienteWeb-" +
+        Math.random().toString(16).substr(2,8);
+
+    const client =
+        new Paho.MQTT.Client(
+            broker,
+            puerto,
+            clientId
+        );
+
+    // Conexión perdida
+    client.onConnectionLost = (responseObject) => {
+
+        document.getElementById("status").innerText =
+            "Conexión perdida";
+
+        document.getElementById("status").style.color =
+            "#d32f2f";
+    };
+
+    // Recepción de mensajes
+    client.onMessageArrived = (message) => {
+
+        if(message.destinationName === topic_pot){
+
+            const valor =
+                parseInt(message.payloadString);
+
+            document.getElementById(
+                "valor-sensor"
+            ).innerText =
+                valor + "%";
+
+            const barra =
+                document.getElementById("barra");
+
+            barra.style.height =
+                valor + "%";
+
+            if(valor < 25){
+
+                document.getElementById(
+                    "nivelTexto"
+                ).innerText =
+                    "Reserva";
+
+            }
+            else if(valor < 70){
+
+                document.getElementById(
+                    "nivelTexto"
+                ).innerText =
+                    "Nivel Medio";
+
+            }
+            else{
+
+                document.getElementById(
+                    "nivelTexto"
+                ).innerText =
+                    "Tanque Lleno";
+            }
+        }
+    };
+
+    // Conexión MQTT
+    client.connect({
+
+        useSSL:true,
+
+        onSuccess:() => {
+
+            document.getElementById(
+                "status"
+            ).innerText =
+                "Sistema conectado";
+
+            document.getElementById(
+                "status"
+            ).style.color =
+                "#2e7d32";
+
+            client.subscribe(topic_pot);
+        },
+
+        onFailure:(err) => {
+
+            document.getElementById(
+                "status"
+            ).innerText =
+                "Error de conexión";
+
+            document.getElementById(
+                "status"
+            ).style.color =
+                "#d32f2f";
+        }
+    });
+
+    // Encender o apagar ventilador
+    function publicar(estado){
+
+        if(client.isConnected()){
+
+            const message =
+                new Paho.MQTT.Message(
+                    estado
+                );
+
+            message.destinationName =
+                topic_led;
+
+            client.send(message);
+        }
+    }
+
+</script>
+
+</body>
+</html>
